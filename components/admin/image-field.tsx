@@ -1,19 +1,30 @@
 "use client";
 
 import Image from "next/image";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { ACCEPTED_EXTENSIONS, MAX_UPLOAD_BYTES } from "@/lib/image-limits";
+import { prepararImagen } from "@/lib/compress-image";
+import { ACCEPTED_EXTENSIONS } from "@/lib/image-limits";
 import { FieldError } from "@/components/admin/form-feedback";
 
 /**
  * Campo de imagen con vista previa.
  *
- * La comprobación de tamaño que hay aquí es una cortesía para no hacer subir
- * 20 MB por una red móvil y descubrir el rechazo al final. La validación que
- * cuenta ocurre en el servidor, que además mira los bytes reales del archivo y
- * no se fía de la extensión.
+ * Al elegir un archivo se reduce en el navegador (`prepararImagen`) y la versión
+ * ligera sustituye al original dentro del propio `<input>`, de modo que los
+ * formularios siguen haciendo `new FormData(form)` sin saber nada de esto. La
+ * validación que cuenta ocurre en el servidor, que además mira los bytes reales
+ * del archivo y no se fía de la extensión.
  */
+
+/**
+ * Indica si algún campo de imagen del formulario sigue reduciendo su archivo.
+ * Los formularios lo consultan al enviar: si no, viajaría el input vacío.
+ */
+export function hayImagenPreparandose(form: HTMLFormElement): boolean {
+  return form.querySelector('[data-procesando="true"]') !== null;
+}
+
 export function ImageField({
   name = "image",
   currentUrl,
@@ -36,42 +47,84 @@ export function ImageField({
 }) {
   const [preview, setPreview] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [procesando, setProcesando] = useState(false);
   // El error que devolvió el servidor deja de valer en cuanto el administrador
   // elige otro archivo: si no, el aviso del envío anterior tapa el del archivo
   // nuevo y parece que no pasa nada al cambiarlo.
   const [replaced, setReplaced] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  // Cuenta las selecciones para descartar el resultado de una que ya quedó vieja.
+  const seleccion = useRef(0);
+  // Solo las URL blob que creó este componente; `currentUrl` nunca se revoca.
+  const blobUrl = useRef<string | null>(null);
 
   const shown = preview ?? currentUrl ?? null;
   const shownError = replaced ? localError : (error ?? localError);
 
-  function onChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+  useEffect(
+    () => () => {
+      if (blobUrl.current) URL.revokeObjectURL(blobUrl.current);
+    },
+    [],
+  );
+
+  function soltarBlob() {
+    if (blobUrl.current) {
+      URL.revokeObjectURL(blobUrl.current);
+      blobUrl.current = null;
+    }
+  }
+
+  async function onChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const input = event.target;
+    const file = input.files?.[0];
+    const turno = ++seleccion.current;
+
     setLocalError(null);
     setReplaced(true);
+    soltarBlob();
 
     if (!file) {
+      setProcesando(false);
       setPreview(null);
       onPreview?.(null);
       return;
     }
 
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setLocalError(
-        `La imagen pesa ${(file.size / 1024 / 1024).toFixed(1)} MB y el máximo son 5 MB.`,
-      );
-      event.target.value = "";
+    // Se vacía en el acto: si alguien envía mientras se prepara, no debe viajar
+    // el original pesado.
+    input.value = "";
+    setPreview(null);
+    onPreview?.(null);
+    setProcesando(true);
+
+    const result = await prepararImagen(file);
+    if (turno !== seleccion.current) return;
+    setProcesando(false);
+
+    if (!result.ok) {
+      setLocalError(result.error);
       setPreview(null);
       onPreview?.(null);
       return;
     }
 
-    const url = URL.createObjectURL(file);
+    if (inputRef.current) {
+      const dt = new DataTransfer();
+      dt.items.add(result.file);
+      inputRef.current.files = dt.files;
+    }
+
+    const url = URL.createObjectURL(result.file);
+    blobUrl.current = url;
     setPreview(url);
     onPreview?.(url);
   }
 
   function clear() {
+    seleccion.current++;
+    soltarBlob();
+    setProcesando(false);
     setPreview(null);
     setLocalError(null);
     setReplaced(true);
@@ -116,11 +169,18 @@ export function ImageField({
             accept={ACCEPTED_EXTENSIONS}
             onChange={onChange}
             aria-invalid={Boolean(shownError)}
+            data-procesando={procesando ? "true" : undefined}
             className="block w-full text-[14px] text-ink-2 file:mr-4 file:min-h-11 file:cursor-pointer file:rounded-md file:border-0 file:bg-paper-2 file:px-4 file:font-semibold file:text-ink hover:file:bg-line-2"
           />
           <p className="mt-2 text-[13px] text-ink-3">
-            {hint ?? "JPG, PNG o WEBP. Máximo 5 MB. Se convierte a WebP al guardar."}
+            {hint ??
+              "JPG, PNG o WEBP. Si la foto pesa mucho se reduce sola antes de subirla; al guardar se convierte a WebP."}
           </p>
+          {procesando && (
+            <p aria-live="polite" className="mt-2 text-[13px] text-ink-3">
+              Preparando la imagen…
+            </p>
+          )}
           {preview && (
             <button
               type="button"

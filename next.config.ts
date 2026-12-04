@@ -40,6 +40,15 @@ const nextConfig: NextConfig = {
     ...supabaseImageHost(),
     formats: ["image/avif", "image/webp"],
   },
+  /**
+   * Next trae 1 MB por defecto para el cuerpo de una Server Action; Vercel corta
+   * en 4,5 MB por petición, así que 4 MB deja margen para los campos de texto y
+   * la cabecera multipart. El navegador ya reduce la imagen antes de enviarla
+   * (ver `lib/compress-image.ts`): esto es holgura, no la solución principal.
+   */
+  experimental: {
+    serverActions: { bodySizeLimit: "4mb" },
+  },
   eslint: {
     dirs: ["app", "components", "lib", "scripts"],
   },

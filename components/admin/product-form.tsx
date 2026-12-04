@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { FieldError, FormFeedback } from "@/components/admin/form-feedback";
-import { ImageField } from "@/components/admin/image-field";
+import { ImageField, hayImagenPreparandose } from "@/components/admin/image-field";
 import { createProduct, updateProduct } from "@/lib/actions/products";
 import type { AdminProduct } from "@/lib/admin";
 
@@ -28,6 +28,10 @@ export function ProductForm({
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (hayImagenPreparandose(event.currentTarget)) {
+      setError("Espera un momento: la imagen todavía se está preparando.");
+      return;
+    }
     const formData = new FormData(event.currentTarget);
 
     setError(null);
@@ -35,9 +39,16 @@ export function ProductForm({
     setFieldErrors({});
 
     startTransition(async () => {
-      const result = product
-        ? await updateProduct(product.id, formData)
-        : await createProduct(formData);
+      let result;
+      try {
+        result = product
+          ? await updateProduct(product.id, formData)
+          : await createProduct(formData);
+      } catch {
+        setError("No se pudo guardar. Revisa la conexión e inténtalo de nuevo; si adjuntaste una imagen, prueba con una más ligera.");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
 
       if (!result.ok) {
         setError(result.error);

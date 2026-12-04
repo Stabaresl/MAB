@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 
 import { FieldError, FormFeedback } from "@/components/admin/form-feedback";
-import { ImageField } from "@/components/admin/image-field";
+import { ImageField, hayImagenPreparandose } from "@/components/admin/image-field";
 import { createCategory, updateCategory } from "@/lib/actions/categories";
 import type { Category } from "@/lib/database.types";
 
@@ -27,6 +27,10 @@ export function CategoryForm({
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (hayImagenPreparandose(event.currentTarget)) {
+      setError("Espera un momento: la imagen todavía se está preparando.");
+      return;
+    }
     const formData = new FormData(event.currentTarget);
 
     setError(null);
@@ -34,9 +38,15 @@ export function CategoryForm({
     setFieldErrors({});
 
     startTransition(async () => {
-      const result = category
-        ? await updateCategory(category.id, formData)
-        : await createCategory(formData);
+      let result;
+      try {
+        result = category
+          ? await updateCategory(category.id, formData)
+          : await createCategory(formData);
+      } catch {
+        setError("No se pudo guardar. Revisa la conexión e inténtalo de nuevo; si adjuntaste una imagen, prueba con una más ligera.");
+        return;
+      }
 
       if (!result.ok) {
         setError(result.error);
@@ -94,7 +104,7 @@ export function CategoryForm({
         currentUrl={category?.image_url}
         error={fieldErrors.image}
         label="Imagen de portada"
-        hint="Se muestra junto al nombre en la página de inicio. JPG, PNG o WEBP, máximo 5 MB."
+        hint="Se muestra junto al nombre en la página de inicio. JPG, PNG o WEBP; si pesa mucho se reduce sola."
       />
 
       <div className="flex flex-wrap gap-3 pt-2">

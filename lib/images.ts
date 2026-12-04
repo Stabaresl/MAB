@@ -6,6 +6,7 @@ import {
   ACCEPTED_MIME,
   MAX_UPLOAD_BYTES,
   MIN_DIMENSION,
+  megas,
   type AcceptedMime,
 } from "@/lib/image-limits";
 
@@ -71,10 +72,9 @@ export async function processUpload(file: File): Promise<ImageResult> {
   }
 
   if (file.size > MAX_UPLOAD_BYTES) {
-    const mb = (file.size / 1024 / 1024).toFixed(1);
     return {
       ok: false,
-      error: `La imagen pesa ${mb} MB y el máximo son 5 MB. Comprímela o usa una versión más pequeña.`,
+      error: `La imagen pesa ${megas(file.size)} y el máximo son ${megas(MAX_UPLOAD_BYTES)}. Comprímela o usa una versión más pequeña.`,
     };
   }
 

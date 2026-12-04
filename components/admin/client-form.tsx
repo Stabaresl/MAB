@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 
 import { FieldError, FormFeedback } from "@/components/admin/form-feedback";
-import { ImageField } from "@/components/admin/image-field";
+import { ImageField, hayImagenPreparandose } from "@/components/admin/image-field";
 import { createClientRow, updateClientRow } from "@/lib/actions/clients";
 import type { Client } from "@/lib/database.types";
 
@@ -28,6 +28,10 @@ export function ClientForm({ cliente }: { cliente?: Client }) {
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (hayImagenPreparandose(event.currentTarget)) {
+      setError("Espera un momento: la imagen todavía se está preparando.");
+      return;
+    }
     const formData = new FormData(event.currentTarget);
 
     setError(null);
@@ -35,9 +39,15 @@ export function ClientForm({ cliente }: { cliente?: Client }) {
     setFieldErrors({});
 
     startTransition(async () => {
-      const result = cliente
-        ? await updateClientRow(cliente.id, formData)
-        : await createClientRow(formData);
+      let result;
+      try {
+        result = cliente
+          ? await updateClientRow(cliente.id, formData)
+          : await createClientRow(formData);
+      } catch {
+        setError("No se pudo guardar. Revisa la conexión e inténtalo de nuevo; si adjuntaste una imagen, prueba con una más ligera.");
+        return;
+      }
 
       if (!result.ok) {
         setError(result.error);
@@ -77,7 +87,7 @@ export function ClientForm({ cliente }: { cliente?: Client }) {
         currentUrl={cliente?.logo_url}
         error={fieldErrors.image}
         label="Logotipo (opcional)"
-        hint="Se ve mejor un PNG con fondo transparente. JPG, PNG o WEBP, máximo 5 MB. Sin logotipo, la ficha se publica con el nombre escrito."
+        hint="Se ve mejor un PNG con fondo transparente. JPG, PNG o WEBP; si pesa mucho se reduce sola. Sin logotipo, la ficha se publica con el nombre escrito."
       />
 
       <div className="flex flex-wrap gap-3 pt-2">
